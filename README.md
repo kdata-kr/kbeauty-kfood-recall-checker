@@ -284,6 +284,7 @@ CRAWLEE_STORAGE_DIR="$PWD/.dry-run-storage" CRAWLEE_PURGE_ON_START=false npm sta
 .actor/
   actor.json            Actor definition (name, title, memory, Dockerfile, schemas)
   input_schema.json     Agent-friendly input schema with defaults and English descriptions
+  output_schema.json    Output schema linking the default dataset items (required to publish)
   dataset_schema.json   Output fields + table view for the Apify Output tab
 src/
   main.js               Actor entry point: input → tasks → fetch/sample → normalize → push → PPE charge

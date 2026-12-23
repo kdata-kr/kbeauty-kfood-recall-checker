@@ -15,6 +15,7 @@
   "dockerfile": "../Dockerfile",
   "readme": "../README.md",
   "input": "./input_schema.json",
+  "outputSchema": "./output_schema.json",
   "storages": {
     "dataset": "./dataset_schema.json"
   }
