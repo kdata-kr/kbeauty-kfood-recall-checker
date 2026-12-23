@@ -1,0 +1,78 @@
+{
+  "title": "K-Beauty & K-Food Recall Checker input",
+  "description": "Choose which official Korea MFDS (Ministry of Food and Drug Safety) registry to check and enter Korean product or company names. Leave the search fields empty to list the latest records for the selected mode. You do not need an API key to try the Actor: if dataGoKrApiKey is empty (or sampleMode is true) it returns realistic SAMPLE rows marked \"isSample\": true so you can inspect the output immediately.",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "mode": {
+      "sectionCaption": "What to check",
+      "title": "Mode",
+      "type": "string",
+      "editor": "select",
+      "default": "all_recalls",
+      "enum": [
+        "all_recalls",
+        "cosmetic_recalls",
+        "imported_food_recalls",
+        "functional_cosmetics",
+        "cosmetic_ingredients"
+      ],
+      "enumTitles": [
+        "All recalls — cosmetics + imported food (default)",
+        "Cosmetic recalls & sales stops (화장품 회수·판매중지)",
+        "Imported food recalls & sales stops (수입식품 회수판매중지)",
+        "Functional cosmetics reports (기능성화장품 보고품목)",
+        "Cosmetic ingredient reference (화장품 원료성분)"
+      ],
+      "description": "Which MFDS registry to query. \"all_recalls\" checks both the cosmetics recall registry and the imported food recall registry in one run."
+    },
+    "queries": {
+      "title": "Search terms",
+      "type": "array",
+      "editor": "stringList",
+      "default": [],
+      "placeholderValue": "e.g. 선크림, 글로우랩, 나이아신아마이드",
+      "description": "One or more keywords to look up. Use the official Korean name printed on the label (e.g. 선크림, 세럼, 망고) — the registries are indexed in Korean. For cosmetic_ingredients, a Korean standard ingredient name (e.g. 나이아신아마이드) filters on the server; an English name (e.g. Niacinamide) or CAS number is matched against the ingredient rows. Leave empty to fetch the latest records without a keyword filter."
+    },
+    "companyName": {
+      "title": "Company name (Korean)",
+      "type": "string",
+      "editor": "textfield",
+      "default": "",
+      "description": "Optional Korean company / manufacturer / importer name keyword. Used as the company filter for cosmetic recalls (ENTP_NAME) and imported food recalls (CLNT_BSSH_NM); for functional_cosmetics with no search terms it looks up the company's report registry record (업체 정보)."
+    },
+    "barcode": {
+      "title": "Barcode (EAN / UPC)",
+      "type": "string",
+      "editor": "textfield",
+      "default": "",
+      "description": "Optional product barcode (e.g. 8801234567890). Supported by the imported food recall registry (BRCD_NO filter) — barcodes are not present in the Korean cosmetics registries, so barcode lookups only scan imported food recalls."
+    },
+    "maxResultsPerSource": {
+      "title": "Max results per data source",
+      "type": "integer",
+      "editor": "number",
+      "default": 50,
+      "minimum": 1,
+      "maximum": 1000,
+      "description": "Upper limit on records returned from each registry across the whole run (default 50, max 1000). Pagination stops as soon as this many records are collected."
+    },
+    "sampleMode": {
+      "sectionCaption": "API key & sample mode",
+      "title": "Sample mode (no API calls)",
+      "type": "boolean",
+      "editor": "checkbox",
+      "default": false,
+      "description": "When true, the Actor skips the live data.go.kr API and returns realistic sample rows shaped like the real MFDS response (each marked \"isSample\": true and carrying a sample notice). Sample rows are free — no pay-per-event charge is made. The Actor also falls back to sample mode automatically when no API key is provided."
+    },
+    "dataGoKrApiKey": {
+      "title": "data.go.kr API key (optional)",
+      "type": "string",
+      "editor": "textfield",
+      "isSecret": true,
+      "nullable": true,
+      "description": "Optional free API key from data.go.kr (공공데이터포털). Paste the 일반 인증키 (Decoding) value — the Actor handles URL encoding safely, whether you paste the Decoding or the Encoding key. If omitted, the Actor uses the DATA_GO_KR_API_KEY environment variable, and if that is also missing it returns sample rows."
+    }
+  },
+  "required": []
+}

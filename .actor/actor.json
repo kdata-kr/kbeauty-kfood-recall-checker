@@ -1,0 +1,21 @@
+{
+  "actorSpecification": 1,
+  "name": "kbeauty-kfood-recall-checker",
+  "title": "K-Beauty & K-Food Recall Checker (Korea MFDS API)",
+  "description": "Check Korean K-beauty and K-food products against official MFDS (Ministry of Food and Drug Safety, 식약처) public data on data.go.kr: functional cosmetics reports, cosmetic recalls and sales stops, imported food recalls and cosmetic ingredient reference. Returns clean normalized English JSON with the Korean originals preserved. Pure Node.js fetch — no browser, minimal compute cost.",
+  "version": "1.0",
+  "buildTag": "latest",
+  "meta": {
+    "templateId": "js-start"
+  },
+  "minMemoryMbytes": 128,
+  "maxMemoryMbytes": 512,
+  "defaultMemoryMbytes": 256,
+  "usesStandbyMode": false,
+  "dockerfile": "../Dockerfile",
+  "readme": "../README.md",
+  "input": "./input_schema.json",
+  "storages": {
+    "dataset": "./dataset_schema.json"
+  }
+}

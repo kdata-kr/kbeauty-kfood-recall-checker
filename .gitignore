@@ -1,0 +1,9 @@
+node_modules/
+.dry-run-storage/
+storage/
+apify_storage/
+.env
+.env.*
+*.log
+npm-debug.log*
+.DS_Store

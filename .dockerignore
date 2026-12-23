@@ -1,0 +1,19 @@
+# Git and local tooling
+.git
+.github
+.gitignore
+
+# Dependencies are installed inside the image
+node_modules
+npm-debug.log
+
+# Local test artifacts and storage
+.dry-run-storage
+storage
+apify_storage
+.env
+.env.*
+
+# Editor / OS noise
+.DS_Store
+*.log
