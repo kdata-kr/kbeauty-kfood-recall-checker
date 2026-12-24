@@ -22,6 +22,9 @@ const PACKAGE_NAME = 'kbeauty-kfood-recall-checker';
 const CHARGE_EVENT_NAME = 'record-checked';
 const HANGUL_PATTERN = /[가-힣]/;
 const INGREDIENT_MATCH_FIELDS = ['INGR_KOR_NAME', 'INGR_ENG_NAME', 'INGR_SYNONYM', 'CAS_NO', 'ORIGIN_MAJOR_KOR_NAME'];
+// 15095378 imported food recalls paging starts at the oldest row (2015 →), so the
+// newest records sit on the last page — collect backwards and sort newest-first.
+const LATEST_FIRST_SOURCES = new Set(['imported_food_recalls']);
 
 function cleanInput(value) {
   if (value === null || value === undefined || typeof value === 'object') return '';
@@ -204,7 +207,13 @@ try {
           companyName: task.companyName,
           barcode: task.barcode,
         });
-        const result = await queryDataset(task.sourceKey, { serviceKey: apiKey, filters, maxRows: remaining, logger: log });
+        const result = await queryDataset(task.sourceKey, {
+          serviceKey: apiKey,
+          filters,
+          maxRows: remaining,
+          latestFirst: LATEST_FIRST_SOURCES.has(task.sourceKey),
+          logger: log,
+        });
         rawRows = result.rows;
       }
     } catch (err) {

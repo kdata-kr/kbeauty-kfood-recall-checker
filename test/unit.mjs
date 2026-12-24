@@ -396,6 +396,102 @@ await check('queryDataset returns empty rows on resultCode 03 (no data)', async 
   }
 });
 
+await check('latestFirst walks imported_food_recalls (15095378) from the last page and sorts newest-first', async () => {
+  // The live 15095378 API returns oldest-first (2015 →); newest rows sit on the last page.
+  const dataset = [
+    { PRDT_NM: 'OLD-1', RECL_COMND_DT: '2015-05-01' },
+    { PRDT_NM: 'OLD-2', RECL_COMND_DT: '2016-03-02' },
+    { PRDT_NM: 'MID-1', RECL_COMND_DT: '2020-07-15' },
+    { PRDT_NM: 'MID-2', RECL_COMND_DT: '2024-01-09' },
+    { PRDT_NM: 'NEW-1', RECL_COMND_DT: '2026-11-20' },
+    { PRDT_NM: 'NO-DATE', RECL_COMND_DT: '' },
+    { PRDT_NM: 'NEW-2', RECL_COMND_DT: '2026-12-02' },
+  ];
+  const seen = [];
+  const { server, baseUrl } = await startServer((req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    const pageNo = Number(url.searchParams.get('pageNo'));
+    const numOfRows = Number(url.searchParams.get('numOfRows'));
+    seen.push({ pageNo, numOfRows, prdt: url.searchParams.get('PRDT_NM') });
+    const start = (pageNo - 1) * numOfRows;
+    const pageItems = dataset.slice(start, start + numOfRows);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        response: {
+          header: { resultCode: '00', resultMsg: 'NORMAL SERVICE.' },
+          body: { items: { item: pageItems }, numOfRows, pageNo, totalCount: dataset.length },
+        },
+      }),
+    );
+  });
+  try {
+    const result = await queryDataset('imported_food_recalls', {
+      serviceKey: 'testkey',
+      endpoint: `${baseUrl}/getIprtFoodReclSaleStopPrdtStusInq`,
+      filters: { PRDT_NM: '망고' },
+      maxRows: 5,
+      pageSize: 2,
+      pageDelayMs: 0,
+      latestFirst: true,
+      logger: { warning: () => {} },
+    });
+    // 7 rows, 2 per page → probe page 1, then page 4 (1 row), page 3 (2), page 2 (2) = 5 rows.
+    assert.deepEqual(seen.map((s) => s.pageNo), [1, 4, 3, 2]);
+    assert.equal(seen[0].numOfRows, 2);
+    assert.ok(seen.every((s) => s.prdt === '망고'), 'filters apply on every page request');
+    assert.deepEqual(
+      result.rows.map((r) => r.PRDT_NM),
+      ['NEW-2', 'NEW-1', 'MID-2', 'MID-1', 'NO-DATE'],
+      'sorted by RECL_COMND_DT descending, missing date last',
+    );
+    assert.equal(result.totalCount, 7);
+  } finally {
+    server.close();
+  }
+});
+
+await check('latestFirst makes no extra call when totalCount fits on page 1', async () => {
+  const dataset = [
+    { PRDT_NM: 'FIT-1', RECL_COMND_DT: '2015-05-01' },
+    { PRDT_NM: 'FIT-2', RECL_COMND_DT: '2017-05-01' },
+    { PRDT_NM: 'FIT-3', RECL_COMND_DT: '2019-05-01' },
+    { PRDT_NM: 'FIT-4', RECL_COMND_DT: '2024-05-01' },
+    { PRDT_NM: 'FIT-5', RECL_COMND_DT: '2026-12-02' },
+  ];
+  let calls = 0;
+  const { server, baseUrl } = await startServer((req, res) => {
+    calls += 1;
+    const url = new URL(req.url, 'http://localhost');
+    const numOfRows = Number(url.searchParams.get('numOfRows'));
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        response: {
+          header: { resultCode: '00', resultMsg: 'NORMAL SERVICE.' },
+          body: { items: { item: dataset.slice(0, numOfRows) }, numOfRows, pageNo: 1, totalCount: dataset.length },
+        },
+      }),
+    );
+  });
+  try {
+    const result = await queryDataset('imported_food_recalls', {
+      serviceKey: 'testkey',
+      endpoint: `${baseUrl}/op`,
+      maxRows: 5,
+      pageSize: 10,
+      pageDelayMs: 0,
+      latestFirst: true,
+      logger: { warning: () => {} },
+    });
+    assert.equal(calls, 1, 'no reverse-page requests when everything is on page 1');
+    assert.deepEqual(result.rows.map((r) => r.PRDT_NM), ['FIT-5', 'FIT-4', 'FIT-3', 'FIT-2', 'FIT-1']);
+    assert.equal(result.totalCount, 5);
+  } finally {
+    server.close();
+  }
+});
+
 await check('every mode maps to at least one verified source', () => {
   for (const mode of ['functional_cosmetics', 'cosmetic_recalls', 'imported_food_recalls', 'cosmetic_ingredients', 'all_recalls']) {
     assert.ok(MODE_TO_SOURCES[mode]?.length >= 1, `missing mode ${mode}`);

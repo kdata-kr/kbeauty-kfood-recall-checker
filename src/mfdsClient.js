@@ -63,6 +63,12 @@ export const MODE_TO_SOURCES = {
   cosmetic_ingredients: ['cosmetic_ingredients'],
 };
 
+/** Raw date column used to sort recall rows newest-first. */
+export const DATE_FIELD_BY_SOURCE = {
+  cosmetic_recalls: 'RECALL_COMMAND_DATE',
+  imported_food_recalls: 'RECL_COMND_DT',
+};
+
 /** request parameter name → description (for logs / debugging). */
 export const FILTER_PARAM_BY_SOURCE = {
   functional_cosmetics: { query: 'item_name' },
@@ -384,9 +390,41 @@ export function buildFilterParams(sourceKey, { query, companyName, barcode } = {
 
 const RATE_LIMIT_RESULT_CODE = '23';
 
+/** 'YYYY-MM-DD', 'YYYYMMDD', 'YYYY.MM.DD HH:mm:ss' → sortable 'YYYYMMDD' ('' when missing). */
+function sortableDate(value) {
+  const raw = clean(value);
+  if (!raw) return '';
+  const digits = raw.replace(/\D/g, '');
+  if (!digits || digits.startsWith('9999')) return '';
+  if (digits.length >= 8) return digits.slice(0, 8);
+  if (digits.length === 6) return `20${digits}`;
+  if (digits.length === 4) return `${digits}0000`;
+  return '';
+}
+
+/** Sort raw registry rows newest-first by a date column; rows without a date go last. */
+export function sortRowsByDateDescending(rows, dateField) {
+  return rows
+    .map((row, index) => ({ row, index, date: sortableDate(row?.[dateField]) }))
+    .sort((a, b) => {
+      if (a.date !== b.date) {
+        if (!a.date) return 1;
+        if (!b.date) return -1;
+        return a.date < b.date ? 1 : -1;
+      }
+      return a.index - b.index;
+    })
+    .map((entry) => entry.row);
+}
+
 /**
  * Query one registry with pagination, retries and result-code handling.
  * Returns `{ rows, totalCount }`.
+ *
+ * `latestFirst: true` is for registries that page oldest-first (15095378 imported
+ * food recalls): page 1 is used only to read totalCount, then pages are fetched
+ * backwards from the last page and the rows are sorted by reportDate descending.
+ * When totalCount fits on page 1 no further request is made.
  */
 export async function queryDataset(sourceKey, options = {}) {
   const dataset = DATASETS[sourceKey];
@@ -401,6 +439,8 @@ export async function queryDataset(sourceKey, options = {}) {
     retries = 2,
     endpoint = dataset.endpoint,
     pageDelayMs = 120,
+    latestFirst = false,
+    dateField = DATE_FIELD_BY_SOURCE[sourceKey] ?? null,
     logger = console,
   } = options;
 
@@ -411,12 +451,8 @@ export async function queryDataset(sourceKey, options = {}) {
   const limit = Math.max(1, Math.min(Number(maxRows) || 50, 1000));
   const rowsPerPage = Math.max(1, Math.min(Number(pageSize) || 100, 100, limit));
 
-  const collected = [];
-  let totalCount = null;
-  let pageNo = 1;
-
-  while (collected.length < limit) {
-    const numOfRows = Math.min(rowsPerPage, limit - collected.length);
+  /** Fetch one page, retrying rate-limit (code 23) responses. */
+  const fetchPage = async (pageNo, numOfRows) => {
     const params = { pageNo, numOfRows, type: 'json', ...filters };
     const url = buildRequestUrl(endpoint, serviceKey, params);
 
@@ -437,27 +473,73 @@ export async function queryDataset(sourceKey, options = {}) {
     }
 
     const { resultCode, resultMsg } = parsed.header;
-    if (resultCode === NO_DATA_RESULT_CODE) break; // 정상 응답이지만 결과 없음
+    if (resultCode === NO_DATA_RESULT_CODE) return { items: [], totalCount: null }; // 정상 응답이지만 결과 없음
     if (!OK_RESULT_CODES.has(resultCode)) {
       throw new MfdsApiError(friendlyApiError(resultCode, resultMsg), {
         code: resultCode,
         resultMsg: redactSecret(resultMsg, serviceKey),
       });
     }
+    return { items: parsed.body.items, totalCount: parsed.body.totalCount };
+  };
 
-    const pageItems = parsed.body.items;
-    if (parsed.body.totalCount !== null) totalCount = parsed.body.totalCount;
-    if (!pageItems.length) break;
+  /** Classic page 1 → N scan (newest-first APIs and non-dated registries). */
+  const paginateForward = async (seedRows, seedTotalCount, startPage) => {
+    const collected = [...seedRows];
+    let totalCount = seedTotalCount;
+    let pageNo = startPage;
 
-    collected.push(...pageItems);
-    if (collected.length >= limit) break;
-    if (totalCount !== null && collected.length >= totalCount) break;
-    if (pageItems.length < numOfRows) break;
+    while (collected.length < limit) {
+      const numOfRows = Math.min(rowsPerPage, limit - collected.length);
+      const page = await fetchPage(pageNo, numOfRows);
+      if (page.totalCount !== null) totalCount = page.totalCount;
+      const pageItems = page.items;
+      if (!pageItems.length) break;
 
-    pageNo += 1;
-    if (pageNo > 1000) break; // hard safety stop against runaway pagination
-    if (pageDelayMs > 0) await sleep(pageDelayMs);
+      collected.push(...pageItems);
+      if (collected.length >= limit) break;
+      if (totalCount !== null && collected.length >= totalCount) break;
+      if (pageItems.length < numOfRows) break;
+
+      pageNo += 1;
+      if (pageNo > 1000) break; // hard safety stop against runaway pagination
+      if (pageDelayMs > 0) await sleep(pageDelayMs);
+    }
+
+    return { rows: collected.slice(0, limit), totalCount };
+  };
+
+  if (latestFirst) {
+    const first = await fetchPage(1, rowsPerPage);
+    const firstTotal = first.totalCount;
+
+    if (firstTotal === null) {
+      return paginateForward(first.items, null, 2);
+    }
+    if (firstTotal <= rowsPerPage) {
+      // Everything is on page 1 — just sort it, no extra API call.
+      return { rows: sortRowsByDateDescending(first.items, dateField).slice(0, limit), totalCount: firstTotal };
+    }
+
+    const lastPage = Math.min(Math.ceil(firstTotal / rowsPerPage), 1000);
+    const collected = [];
+    let totalCount = firstTotal;
+
+    for (let pageNo = lastPage; pageNo >= 1 && collected.length < limit; pageNo--) {
+      let items;
+      if (pageNo === 1) {
+        items = first.items;
+      } else {
+        if (pageDelayMs > 0) await sleep(pageDelayMs);
+        const page = await fetchPage(pageNo, rowsPerPage);
+        if (page.totalCount !== null) totalCount = page.totalCount;
+        items = page.items;
+      }
+      if (items.length) collected.push(...items);
+    }
+
+    return { rows: sortRowsByDateDescending(collected, dateField).slice(0, limit), totalCount };
   }
 
-  return { rows: collected.slice(0, limit), totalCount };
+  return paginateForward([], null, 1);
 }
