@@ -3,68 +3,117 @@
   "fields": {
     "type": "object",
     "properties": {
+      "query": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The search term, company or barcode this row belongs to. Null when the latest records were listed without a search."
+      },
       "source": {
         "type": "string",
-        "description": "Human-readable name of the MFDS registry this row came from."
+        "description": "Name of the MFDS registry this row came from, or \"Check summary\" for check_result rows."
       },
       "sourceDatasetId": {
-        "type": "string",
+        "type": [
+          "string",
+          "null"
+        ],
         "description": "data.go.kr dataset ID (e.g. 15095680 for functional cosmetics reports)."
       },
       "sourceUrl": {
-        "type": "string",
+        "type": [
+          "string",
+          "null"
+        ],
         "description": "data.go.kr dataset page URL."
       },
       "recordType": {
         "type": "string",
-        "description": "Normalized record type: functional_cosmetic_report, functional_cosmetic_company, cosmetic_recall, imported_food_recall or cosmetic_ingredient."
+        "description": "check_result (one per search term), cosmetic_recall, imported_food_recall, functional_cosmetic_report, functional_cosmetic_company or cosmetic_ingredient."
       },
       "recordId": {
-        "type": "string",
+        "type": [
+          "string",
+          "null"
+        ],
         "description": "Stable record identifier (source sequence number, or a hash of key fields when the registry has no sequence)."
       },
       "productNameKo": {
-        "type": ["string", "null"],
+        "type": [
+          "string",
+          "null"
+        ],
         "description": "Korean product name (품목명 / 제품명); for cosmetic_ingredient rows, the Korean standard ingredient name."
       },
       "productNameEn": {
-        "type": ["string", "null"],
+        "type": [
+          "string",
+          "null"
+        ],
         "description": "English name where the registry provides one (cosmetic ingredients: 영문명)."
       },
       "companyNameKo": {
-        "type": ["string", "null"],
+        "type": [
+          "string",
+          "null"
+        ],
         "description": "Korean company / manufacturer / importer name."
       },
       "manufacturerNameKo": {
-        "type": ["string", "null"],
+        "type": [
+          "string",
+          "null"
+        ],
         "description": "Korean manufacturer name where listed separately (제조원)."
       },
       "barcode": {
-        "type": ["string", "null"],
+        "type": [
+          "string",
+          "null"
+        ],
         "description": "Normalized numeric barcode (digits only) when the source provides one; null otherwise."
       },
       "status": {
-        "type": ["string", "null"],
-        "description": "Normalized status: reported, withdrawn, withdrawal_requested, recalled, recalled_notice_closed, company_registered or ingredient_reference."
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Records: recalled, recalled_notice_closed, reported, withdrawn, withdrawal_requested, company_registered, ingredient_reference. Checks: records_found, no_record_found, not_checked, not_fully_checked, check_failed, sample_only."
       },
       "recallGrade": {
-        "type": ["string", "null"],
+        "type": [
+          "string",
+          "null"
+        ],
         "description": "English recall grade (e.g. Class I (High risk)) mapped from the Korean grade, when available."
       },
       "recallReasonKo": {
-        "type": ["string", "null"],
+        "type": [
+          "string",
+          "null"
+        ],
         "description": "Original Korean recall reason (회수사유)."
       },
       "recallReasonEnSummary": {
-        "type": ["string", "null"],
+        "type": [
+          "string",
+          "null"
+        ],
         "description": "Short English keyword summary of the Korean recall reason (helper, not a certified translation)."
       },
       "reportDate": {
-        "type": ["string", "null"],
+        "type": [
+          "string",
+          "null"
+        ],
         "description": "Report / recall-command date normalized to YYYY-MM-DD when parseable."
       },
       "expiryDate": {
-        "type": ["string", "null"],
+        "type": [
+          "string",
+          "null"
+        ],
         "description": "Product expiry / use-by date (유효기간 / 유통기한) normalized to YYYY-MM-DD when available."
       },
       "details": {
@@ -76,7 +125,10 @@
         "description": "True when the row is realistic sample data rather than a live MFDS record."
       },
       "sampleNotice": {
-        "type": ["string", "null"],
+        "type": [
+          "string",
+          "null"
+        ],
         "description": "Explanation shown on sample rows; null on live rows."
       },
       "fetchedAt": {
@@ -86,43 +138,136 @@
       "rawFields": {
         "type": "object",
         "description": "Sanitized original registry row (phone numbers and contact person fields removed)."
+      },
+      "matchCount": {
+        "type": "integer",
+        "description": "check_result rows: number of matching records."
+      },
+      "matchedRecordIds": {
+        "type": "array",
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": "check_result rows: recordId of every matching record."
+      },
+      "searchedTermsKo": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "check_result rows: the Korean spellings that were searched."
+      },
+      "suggestedTermsKo": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "check_result rows: Korean words to try when an English term could not be converted."
+      },
+      "registriesChecked": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "check_result rows: the MFDS registries that were consulted."
+      },
+      "checkNote": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "check_result rows: plain-English explanation of the status."
       }
     }
   },
   "views": {
     "overview": {
-      "title": "MFDS Safety Check Results",
+      "title": "Recall check results",
       "transformation": {
         "fields": [
+          "query",
           "recordType",
+          "status",
+          "matchCount",
           "productNameKo",
           "companyNameKo",
-          "barcode",
-          "status",
-          "recallGrade",
           "recallReasonEnSummary",
           "recallReasonKo",
+          "recallGrade",
           "reportDate",
           "expiryDate",
-          "isSample",
-          "sourceDatasetId"
+          "barcode",
+          "searchedTermsKo",
+          "checkNote",
+          "isSample"
         ]
       },
       "display": {
         "component": "table",
         "properties": {
-          "recordType": { "label": "Record type", "format": "text" },
-          "productNameKo": { "label": "Product (KO)", "format": "text" },
-          "companyNameKo": { "label": "Company (KO)", "format": "text" },
-          "barcode": { "label": "Barcode", "format": "text" },
-          "status": { "label": "Status", "format": "text" },
-          "recallGrade": { "label": "Recall grade", "format": "text" },
-          "recallReasonEnSummary": { "label": "Reason (EN summary)", "format": "text" },
-          "recallReasonKo": { "label": "Reason (KO original)", "format": "text" },
-          "reportDate": { "label": "Report / recall date", "format": "text" },
-          "expiryDate": { "label": "Expiry date", "format": "text" },
-          "isSample": { "label": "Sample", "format": "boolean" },
-          "sourceDatasetId": { "label": "data.go.kr ID", "format": "text" }
+          "query": {
+            "label": "Search term",
+            "format": "text"
+          },
+          "recordType": {
+            "label": "Row type",
+            "format": "text"
+          },
+          "status": {
+            "label": "Status",
+            "format": "text"
+          },
+          "matchCount": {
+            "label": "Matches",
+            "format": "number"
+          },
+          "productNameKo": {
+            "label": "Product (KO)",
+            "format": "text"
+          },
+          "companyNameKo": {
+            "label": "Company (KO)",
+            "format": "text"
+          },
+          "recallReasonEnSummary": {
+            "label": "Reason (EN summary)",
+            "format": "text"
+          },
+          "recallReasonKo": {
+            "label": "Reason (KO original)",
+            "format": "text"
+          },
+          "recallGrade": {
+            "label": "Recall grade",
+            "format": "text"
+          },
+          "reportDate": {
+            "label": "Recall / report date",
+            "format": "text"
+          },
+          "expiryDate": {
+            "label": "Expiry date",
+            "format": "text"
+          },
+          "barcode": {
+            "label": "Barcode",
+            "format": "text"
+          },
+          "searchedTermsKo": {
+            "label": "Searched in Korean as",
+            "format": "array"
+          },
+          "checkNote": {
+            "label": "Note",
+            "format": "text"
+          },
+          "isSample": {
+            "label": "Sample",
+            "format": "boolean"
+          }
         }
       }
     }

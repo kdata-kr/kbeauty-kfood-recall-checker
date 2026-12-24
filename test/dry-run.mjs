@@ -64,7 +64,7 @@ function runActor(input) {
 }
 
 const REQUIRED_FIELDS = [
-  'source', 'recordType', 'productNameKo', 'companyNameKo', 'barcode', 'status', 'recallGrade',
+  'query', 'source', 'recordType', 'productNameKo', 'companyNameKo', 'barcode', 'status', 'recallGrade',
   'recallReasonKo', 'recallReasonEnSummary', 'reportDate', 'expiryDate', 'rawFields', 'isSample', 'fetchedAt',
 ];
 
@@ -82,52 +82,62 @@ function check(name, fn) {
 
 console.log('Dry run scenarios (local storage:', path.relative(ROOT, STORAGE_DIR) + ')');
 
-// 1) Default input, no API key → automatic sample mode.
+const records = (run) => run.items.filter((row) => row.recordType !== 'check_result');
+const checkRows = (run) => run.items.filter((row) => row.recordType === 'check_result');
+
+// 1) Default input, no API key → automatic sample mode, latest cosmetic recalls.
 const runDefault = runActor({});
-check('default input with no API key falls back to sample mode and pushes rows', () => {
+check('default input with no API key falls back to sample mode and lists cosmetic recalls', () => {
   assert.ok(runDefault.items.length > 0, 'expected dataset items');
   assert.ok(runDefault.items.every((row) => row.isSample === true));
   assert.ok(runDefault.items.every((row) => typeof row.sampleNotice === 'string' && row.sampleNotice.includes('SAMPLE DATA')));
   for (const field of REQUIRED_FIELDS) assert.ok(field in runDefault.items[0], `missing field ${field}`);
   assert.equal(runDefault.summary.sampleMode, true);
-  assert.equal(runDefault.summary.mode, 'all_recalls');
+  assert.equal(runDefault.summary.mode, 'cosmetic_recalls');
   assert.equal(runDefault.summary.totalPushed, runDefault.items.length);
-  const types = new Set(runDefault.items.map((row) => row.recordType));
-  assert.deepEqual([...types].sort(), ['cosmetic_recall', 'imported_food_recall']);
+  assert.deepEqual([...new Set(runDefault.items.map((row) => row.recordType))], ['cosmetic_recall']);
+  assert.equal(checkRows(runDefault).length, 0, 'listing the latest records adds no check row');
 });
 
 // 2) explicit sampleMode with a Korean query in functional_cosmetics mode.
 const runFunctional = runActor({ mode: 'functional_cosmetics', sampleMode: true, queries: ['선크림'] });
 check('sampleMode + functional_cosmetics query returns the matching sample row', () => {
-  assert.equal(runFunctional.items.length, 1);
-  assert.equal(runFunctional.items[0].recordType, 'functional_cosmetic_report');
-  assert.match(runFunctional.items[0].productNameKo, /선크림/);
-  assert.equal(runFunctional.items[0].recallReasonEnSummary, null);
-  assert.equal(runFunctional.items[0].details.spf, '50+');
+  const [row, ...rest] = records(runFunctional);
+  assert.equal(rest.length, 0);
+  assert.equal(row.recordType, 'functional_cosmetic_report');
+  assert.equal(row.query, '선크림');
+  assert.match(row.productNameKo, /선크림/);
+  assert.equal(row.recallReasonEnSummary, null);
+  assert.equal(row.details.spf, '50+');
+  assert.equal(checkRows(runFunctional).length, 1);
+  assert.equal(checkRows(runFunctional)[0].status, 'sample_only');
+  assert.equal(checkRows(runFunctional)[0].isSample, true);
 });
 
 // 3) English ingredient query in cosmetic_ingredients mode.
 const runIngredient = runActor({ mode: 'cosmetic_ingredients', sampleMode: true, queries: ['Niacinamide'] });
 check('sampleMode + cosmetic_ingredients English query returns the ingredient row', () => {
-  assert.equal(runIngredient.items.length, 1);
-  assert.equal(runIngredient.items[0].recordType, 'cosmetic_ingredient');
-  assert.equal(runIngredient.items[0].productNameEn, 'Niacinamide');
-  assert.equal(runIngredient.items[0].details.casNo, '98-92-0');
+  const [row, ...rest] = records(runIngredient);
+  assert.equal(rest.length, 0);
+  assert.equal(row.recordType, 'cosmetic_ingredient');
+  assert.equal(row.productNameEn, 'Niacinamide');
+  assert.equal(row.details.casNo, '98-92-0');
 });
 
 // 4) company lookups.
 const runCompany = runActor({ mode: 'functional_cosmetics', sampleMode: true, companyName: '글로우랩' });
 check('companyName only in functional_cosmetics mode uses the company registry samples', () => {
-  assert.ok(runCompany.items.length > 0);
-  assert.ok(runCompany.items.every((row) => row.recordType === 'functional_cosmetic_company'));
+  assert.ok(records(runCompany).length > 0);
+  assert.ok(records(runCompany).every((row) => row.recordType === 'functional_cosmetic_company'));
 });
 
 // 5) barcode filter on imported food recalls.
 const runBarcode = runActor({ mode: 'imported_food_recalls', sampleMode: true, barcode: '8809876543210' });
 check('barcode sample lookup returns the matching imported food recall', () => {
-  assert.equal(runBarcode.items.length, 1);
-  assert.equal(runBarcode.items[0].barcode, '8809876543210');
-  assert.equal(runBarcode.items[0].recallGrade, 'Class I (High risk)');
+  const [row, ...rest] = records(runBarcode);
+  assert.equal(rest.length, 0);
+  assert.equal(row.barcode, '8809876543210');
+  assert.equal(row.recallGrade, 'Class I (High risk)');
 });
 
 // 6) maxResultsPerSource cap is respected.
@@ -137,8 +147,16 @@ check('maxResultsPerSource caps the number of rows per source', () => {
   assert.equal(runCapped.summary.totalPushed, 2);
 });
 
+// 7) English product words work, unknown words are reported instead of guessed.
+const runEnglish = runActor({ sampleMode: true, queries: ['lip balm', 'Zorblax serum'] });
+check('English terms are converted, and unknown terms say so', () => {
+  assert.ok(records(runEnglish).some((row) => row.query === 'lip balm' && /립밤/.test(row.productNameKo)));
+  assert.deepEqual(checkRows(runEnglish).map((row) => [row.query, row.status]), [['lip balm', 'sample_only'], ['Zorblax serum', 'not_checked']]);
+  assert.deepEqual(checkRows(runEnglish)[1].suggestedTermsKo, ['세럼']);
+});
+
 console.log('\nSample output — first item from the default run (sample mode):');
-console.log(JSON.stringify(runDefault.items[0], null, 2));
+console.log(JSON.stringify({ ...runDefault.items[0], rawFields: '…' }, null, 2));
 
 console.log(`\nAll ${passed} dry-run scenarios passed.`);
 console.log('Actor console log tail:');

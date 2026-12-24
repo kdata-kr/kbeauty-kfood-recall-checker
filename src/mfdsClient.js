@@ -19,7 +19,8 @@
  *      - GET .../CsmtcsIngdCpntInfoService01/getCsmtcsIngdCpntInfoService01
  */
 
-const APIS_BASE = 'https://apis.data.go.kr/1471000';
+// MFDS_API_BASE exists only so the test suite can run the live path against a local mock server.
+const APIS_BASE = process.env.MFDS_API_BASE || 'https://apis.data.go.kr/1471000';
 
 export const DATASETS = {
   functional_cosmetics: {

@@ -9,6 +9,9 @@
  *   status, recallGrade, recallReasonKo, recallReasonEnSummary,
  *   reportDate, expiryDate, details, isSample, sampleNotice, fetchedAt, rawFields
  *
+ * Every row also carries `query` (the search term that found it). Rows with recordType
+ * `check_result` summarize one search term: see buildCheckRow().
+ *
  * Personal data (contact-person fields, phone numbers) is removed or masked.
  */
 
@@ -23,7 +26,7 @@ export const RECORD_TYPE_BY_SOURCE = {
 };
 
 export const SAMPLE_NOTICE =
-  'SAMPLE DATA — not a live MFDS record. Set sampleMode to false and provide a free data.go.kr API key (dataGoKrApiKey or DATA_GO_KR_API_KEY) to query the official MFDS registries.';
+  'SAMPLE DATA — not a live MFDS record. Set sampleMode to false to query the official MFDS registries.';
 
 function clean(value) {
   if (value === null || value === undefined) return '';
@@ -71,7 +74,7 @@ const REASON_PATTERNS = [
   { re: /곰팡이|진균/, en: 'mould contamination' },
   { re: /대장균|살모넬라|리스테리아|황색포도상구균|장염비브리오|미생물|세균/, en: 'microbial contamination' },
   { re: /잔류\s*농약|농약/, en: 'pesticide residue exceeds limits' },
-  { re: /중금속|납|카드뮴|수은|비소/, en: 'heavy metal exceeds limits' },
+  { re: /중금속|납(?=\s*(?:\(|이|기준|성분|함량|검출|초과|,|·|$))|카드뮴|수은|비소/, en: 'heavy metal exceeds limits' },
   { re: /이산화황|보존료|방부제|착색료|타르색소|감미료/, en: 'food additive exceeds limits' },
   { re: /동물용의약품|항생제|성장호르몬/, en: 'veterinary drug residue detected' },
   { re: /사용(하여서는|할\s*수)\s*(아니|없는)\s*원료|사용\s*금지|금지\s*원료/, en: 'contains a prohibited ingredient' },
@@ -200,9 +203,9 @@ function compactDetails(details) {
  *
  * @param {string} sourceKey internal source key (see DATASETS / RECORD_TYPE_BY_SOURCE)
  * @param {Record<string, unknown>} rawRow original registry row
- * @param {{ fetchedAt?: string, isSample?: boolean }} [options]
+ * @param {{ fetchedAt?: string, isSample?: boolean, query?: string|null }} [options]
  */
-export function normalizeRow(sourceKey, rawRow, { fetchedAt = new Date().toISOString(), isSample = false } = {}) {
+export function normalizeRow(sourceKey, rawRow, { fetchedAt = new Date().toISOString(), isSample = false, query = null } = {}) {
   const dataset = DATASETS[sourceKey];
   if (!dataset) throw new Error(`Unknown MFDS source: ${sourceKey}`);
 
@@ -210,6 +213,7 @@ export function normalizeRow(sourceKey, rawRow, { fetchedAt = new Date().toISOSt
   const g = (key) => clean(raw[key]);
 
   const row = {
+    query,
     source: dataset.sourceLabel,
     sourceDatasetId: dataset.datasetId,
     sourceUrl: dataset.portalUrl,
@@ -319,4 +323,27 @@ export function normalizeRow(sourceKey, rawRow, { fetchedAt = new Date().toISOSt
   }
 
   return row;
+}
+
+/**
+ * One row per search term, company or barcode, so every lookup leaves an explicit
+ * answer in the dataset, including "no record found" and "not checked".
+ */
+export function buildCheckRow(check, outcome, { matchedRecordIds = [], registries = [], fetchedAt = new Date().toISOString(), isSample = false } = {}) {
+  return {
+    query: check.input,
+    source: 'Check summary',
+    recordType: 'check_result',
+    recordId: buildStableId(['check', check.kind, check.input, fetchedAt]),
+    status: outcome.status,
+    matchCount: matchedRecordIds.length,
+    matchedRecordIds,
+    searchedTermsKo: check.searchedTermsKo,
+    suggestedTermsKo: check.suggestions,
+    registriesChecked: outcome.status === 'not_checked' ? [] : registries,
+    checkNote: outcome.note,
+    isSample,
+    sampleNotice: isSample ? SAMPLE_NOTICE : null,
+    fetchedAt,
+  };
 }

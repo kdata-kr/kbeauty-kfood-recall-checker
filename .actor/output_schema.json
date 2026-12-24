@@ -1,11 +1,11 @@
 {
   "actorOutputSchemaVersion": 1,
-  "title": "Output schema of K-Beauty & K-Food Recall Checker",
+  "title": "Output schema of K-Beauty Recall Checker",
   "properties": {
     "results": {
       "type": "string",
       "title": "Results",
-      "description": "Normalized MFDS recall and registry records pushed to the default dataset (one row per matching product, recall or ingredient).",
+      "description": "One check_result row per search term, plus one row for every matching MFDS record.",
       "template": "{{links.apiDefaultDatasetUrl}}/items"
     }
   }

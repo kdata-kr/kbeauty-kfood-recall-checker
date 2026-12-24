@@ -1,15 +1,16 @@
 {
   "name": "kbeauty-kfood-recall-checker",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
-  "description": "Apify Actor: check Korean K-beauty and K-food products against official MFDS (식약처) public data — functional cosmetics reports, cosmetic recalls, imported food recalls and cosmetic ingredients — and get normalized English JSON.",
+  "description": "Apify Actor: check Korean cosmetics against official MFDS (식약처) recall and sales-stop records, search in English or Korean, and get normalized English-keyed JSON. Also covers functional cosmetics filings, ingredients and recalls of foods imported into Korea.",
   "main": "src/main.js",
   "scripts": {
     "start": "node src/main.js",
-    "check": "node --check src/main.js && node --check src/mfdsClient.js && node --check src/normalize.js && node --check src/samples.js && node --check test/unit.mjs && node --check test/dry-run.mjs",
-    "unit": "node test/unit.mjs",
+    "check": "node --check src/main.js && node --check src/checks.js && node --check src/koreanTerms.js && node --check src/mfdsClient.js && node --check src/normalize.js && node --check src/samples.js && node --check test/unit.mjs && node --check test/checks.mjs && node --check test/dry-run.mjs && node --check test/live-mock.mjs && node --check test/charging-mock.mjs",
+    "unit": "node test/unit.mjs && node test/checks.mjs",
     "dry-run": "node test/dry-run.mjs",
-    "test": "node test/unit.mjs && node test/dry-run.mjs"
+    "test": "npm run check --silent && npm run unit --silent && npm run dry-run --silent && npm run live-mock --silent",
+    "live-mock": "node test/live-mock.mjs && node test/charging-mock.mjs"
   },
   "keywords": [
     "apify",
@@ -17,7 +18,6 @@
     "mfds",
     "korea",
     "k-beauty",
-    "k-food",
     "cosmetics",
     "recall",
     "data.go.kr",
