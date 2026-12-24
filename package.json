@@ -1,6 +1,6 @@
 {
   "name": "kbeauty-kfood-recall-checker",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "type": "module",
   "description": "Apify Actor: check Korean cosmetics against official MFDS (식약처) recall and sales-stop records, search in English or Korean, and get normalized English-keyed JSON. Also covers functional cosmetics filings, ingredients and recalls of foods imported into Korea.",
   "main": "src/main.js",

@@ -167,6 +167,18 @@ await check('summarizeRecallReasonKo maps keywords and flags unknown text', () =
   assert.equal(summarizeRecallReasonKo('알 수 없는 사유'), 'Korean original only — see recallReasonKo');
 });
 
+await check('summarizeRecallReasonKo never claims more than the Korean reason says', () => {
+  // Reasons as published by the MFDS cosmetic recall registry.
+  assert.equal(summarizeRecallReasonKo('품질부적합(기능성화장품 주원료 함량, 확인)'), 'Does not meet standards; quantity or content mismatch');
+  assert.equal(summarizeRecallReasonKo('미생물한도 기준 초과'), 'Microbial contamination; exceeds regulatory limits');
+  assert.equal(summarizeRecallReasonKo('화장품에 사용할 수 없는 원료(색소) 검출'), 'Contains a prohibited ingredient');
+  // Made-up wording for the other keywords.
+  assert.equal(summarizeRecallReasonKo('납 검출'), 'Heavy metal detected');
+  assert.equal(summarizeRecallReasonKo('납 기준 초과'), 'Heavy metal detected; exceeds regulatory limits');
+  assert.equal(summarizeRecallReasonKo('잔류농약 기준 초과'), 'Pesticide residue detected; exceeds regulatory limits');
+  assert.doesNotMatch(summarizeRecallReasonKo('타르색소 사용기준 위반'), /food|exceeds/i);
+});
+
 await check('sanitizeRawRow drops contact fields and masks phone numbers', () => {
   const cleaned = sanitizeRawRow({
     ITEM_NAME: '세럼',
